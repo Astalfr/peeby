@@ -28,6 +28,8 @@ use crate::parse::{
 
 /// "My Mix": the account's own mix, in no feed.
 const MY_MIX: &str = "RDMM";
+/// Endpoint of an HLS audio rendition refused ([`Client::check_served`]).
+const AUDIO_PLAYLIST: &str = "hls audio playlist";
 /// Pages of the home feed [`Client::mixes`] reads: about one mix each.
 const MIX_PAGES: usize = 5;
 
@@ -36,7 +38,7 @@ const MIX_PAGES: usize = 5;
 const WEB_CLIENT_VERSION: &str = "2.20261029.11.00";
 const WEB_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
-/// VISIONOS client, values from yt-dlp 2026.10.26 (`yt_dlp/extractor/youtube/_base.py`), the
+/// VISIONOS client, values from yt-dlp 2026.12.12 (`yt_dlp/extractor/youtube/_base.py`), the
 /// source of truth for them. It returns a server-signed HLS master playlist: no JS challenge,
 /// no `available_at` delay (ADR 0003).
 const VISIONOS_CLIENT_NAME_ID: &str = "101";
@@ -1347,9 +1349,13 @@ impl Client {
       tracing::debug!("web_embedded: {wait} s of ads before the stream is served");
       tokio::time::sleep_until((answered + Duration::from_secs_f64(wait)).into()).await;
     }
+    self
+      .check_served(&variant, embedded::EMBEDDED_USER_AGENT)
+      .await?;
     Ok(Stream {
       video_url: variant.url,
       audio_url: variant.audio_url,
+      audio_proxy: None,
       resolution: variant.resolution,
       codecs: variant.codecs,
       user_agent: embedded::EMBEDDED_USER_AGENT,
@@ -1625,8 +1631,8 @@ impl Client {
       });
     }
     let master = response.text().await?;
-    let qualities = hls::ladder(&master);
-    let variant = qualities
+    let mut qualities = hls::ladder(&master);
+    let mut variant = qualities
       .iter()
       .find(|v| v.height <= max_height)
       .or(qualities.last())
@@ -1635,17 +1641,35 @@ impl Client {
         endpoint: "hls master",
         detail: "no variant".into(),
       })?;
+    let mut audio_proxy = None;
     // A live's playlists are windows: mpv's timeline starts at their first segment, so playback
     // must start near their end (mpv started at 0 waits for the audio rendition, ~10 s).
     let live = if player["videoDetails"]["isLive"] == true {
       let length = self.media_playlist_length(&variant.url).await?;
       parse_live(&player, length)
     } else {
+      match self.check_served(&variant, VISIONOS_USER_AGENT).await {
+        Ok(()) => {}
+        // The video is served but no audio rendition yet (a recent video): the answer's direct
+        // audio, served at once, plays with every quality.
+        Err(e @ Error::Status { endpoint, .. }) if endpoint == AUDIO_PLAYLIST => {
+          let proxy = self.direct_audio_proxy(&player).await.ok_or(e)?;
+          tracing::info!("VISIONOS: HLS audio not served yet, playing the direct audio");
+          let local = proxy.audio_url().to_owned();
+          for quality in &mut qualities {
+            quality.audio_url = Some(local.clone());
+          }
+          variant.audio_url = Some(local);
+          audio_proxy = Some(proxy);
+        }
+        Err(e) => return Err(e),
+      }
       None
     };
     Ok(Stream {
       video_url: variant.url,
       audio_url: variant.audio_url,
+      audio_proxy,
       resolution: variant.resolution,
       codecs: variant.codecs,
       user_agent: VISIONOS_USER_AGENT,
@@ -1654,6 +1678,56 @@ impl Client {
       qualities,
       live,
     })
+  }
+
+  /// Whether `variant`'s media playlists (video, and audio rendition) are served. A master can
+  /// list playlists that answer 404 (a recent video's HLS still being packaged: some codecs,
+  /// every audio track), and mpv plays a video whose audio file fails without a sound. Errs
+  /// with the first refusal, so that the next resolver plays the video. Both at once, only
+  /// their status read.
+  async fn check_served(&self, variant: &hls::Variant, user_agent: &'static str) -> Result<()> {
+    let check = |url: Option<&str>, endpoint: &'static str| {
+      let request = url.map(|url| self.http.get(url).header("User-Agent", user_agent));
+      async move {
+        let Some(request) = request else {
+          return Ok(());
+        };
+        let status = request.send().await?.status();
+        if status.is_success() {
+          Ok(())
+        } else {
+          Err(Error::Status {
+            status: status.as_u16(),
+            endpoint,
+          })
+        }
+      }
+    };
+    let (video, audio) = tokio::join!(
+      check(Some(&variant.url), "hls video playlist"),
+      check(variant.audio_url.as_deref(), AUDIO_PLAYLIST),
+    );
+    video.and(audio)
+  }
+
+  /// `player`'s direct audio format (the original track of a dubbed video) through a local
+  /// [`crate::DirectProxy`], when its URL is served at once: no `available_at` delay and no `n`
+  /// to solve, as VISIONOS's. `None` otherwise, or when the proxy cannot start.
+  async fn direct_audio_proxy(&self, player: &Value) -> Option<crate::DirectProxy> {
+    let audio = embedded::direct_audio(player)?;
+    if audio.url.contains("available_at") || embedded::query_n(&audio.url).is_some() {
+      return None;
+    }
+    let offer = DirectOffer {
+      videos: Vec::new(),
+      audio,
+      user_agent: VISIONOS_USER_AGENT,
+      served_at: Instant::now(),
+    };
+    crate::DirectProxy::start(&offer)
+      .await
+      .inspect_err(|e| tracing::warn!("direct audio proxy: {e}"))
+      .ok()
   }
 
   /// Seconds the media playlist at `url` covers ([`hls::playlist_length`]).
@@ -1754,6 +1828,7 @@ fn proxied_live(proxy: LiveProxy, player: &Value) -> Stream {
   Stream {
     video_url: main.url,
     audio_url: main.audio_url,
+    audio_proxy: None,
     resolution: main.resolution,
     codecs: main.codecs,
     user_agent: VISIONOS_USER_AGENT,

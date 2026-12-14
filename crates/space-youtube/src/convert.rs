@@ -227,9 +227,16 @@ pub fn source(stream: Stream, player: &settings::Player) -> Source {
       .map(|board| Rc::new(StoryboardPreviews(board)) as Rc<dyn Previews>),
     live: live.is_some(),
     dvr_window: live.and_then(|live| live.dvr_window),
+    // A live's proxy, or the one serving a recent video's direct audio (never both).
     keep_alive: live
       .and_then(|live| live.proxy.clone())
-      .map(|proxy| Rc::new(proxy) as Rc<dyn std::any::Any>),
+      .map(|proxy| Rc::new(proxy) as Rc<dyn std::any::Any>)
+      .or_else(|| {
+        stream
+          .audio_proxy
+          .clone()
+          .map(|proxy| Rc::new(proxy) as Rc<dyn std::any::Any>)
+      }),
     // Through the proxy only: YouTube's own HLS playlists go to mpv unseen.
     live_edge: live.and_then(|live| live.proxy.clone()).map(|proxy| {
       Rc::new(move || proxy.edge_time()) as Rc<dyn Fn() -> Option<std::time::SystemTime>>

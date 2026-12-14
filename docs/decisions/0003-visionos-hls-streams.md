@@ -21,6 +21,7 @@ Player clients compared one by one:
 1. `POST /youtubei/v1/player` with the VISIONOS context of yt-dlp 2026.10.26 and a session `visitorData`. Without it most videos answer `LOGIN_REQUIRED`; on `LOGIN_REQUIRED` the visitorData is refreshed once.
 2. GET the master playlist and pick the best variant up to 1080p, VP9 before AVC at equal height.
 3. Variants are video only: the audio rendition (`EXT-X-MEDIA`, group named by `AUDIO=`) goes to mpv as `audio-files`. Playlists and segments are fetched with the client's Safari User-Agent.
+4. Not for a live: the chosen variant's video and audio playlists are requested together (status only, ~50 ms). A recent video's master can list playlists that still answer 404 (2026-12-14, a dubbed Short of the morning: every audio rendition and every H.264 variant, the VP9 ones served), and mpv plays a video whose `audio-files` fails without a sound and without an error. When only the audio is refused, the `player` answer's direct audio format (the original track, Opus first) plays with every quality through an `innertube::DirectProxy` (ADR 0039): VISIONOS's direct URLs have no `available_at` delay and no `n`, so it costs no wait (`Stream::audio_proxy`, held by the page's `keep_alive`). Measured on that Short: stream after 0.7 s, mpv playing with the Opus track 1.0 s after its start. When the video is refused, or the answer has no such audio, the resolution fails (`Error::Status`) and yt-dlp plays the video.
 
 Measured on 5 videos:
 - resolution: 0.16–0.37 s;

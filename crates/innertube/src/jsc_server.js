@@ -4,7 +4,7 @@
 // Request: {"player": "<player JS path>", "code": "<player JS>" | null, "n": ["<challenge>", ...]}
 // Answer:  {"ok": {"<challenge>": "<solved>", ...}} | {"need_player": true} | {"error": "..."}
 //
-// EJS's `jsc` turns a player JS into "preprocessed" code that sets `_result.n`; it is evaluated
+// EJS's `jsc.default` turns a player JS into "preprocessed" code that sets `_result.n`; it is evaluated
 // once per player and its function kept, so a challenge costs a call, not a parse of 2 MB.
 
 const solvers = new Map();
@@ -13,7 +13,8 @@ const encoder = new TextEncoder();
 function answer(request) {
   let solver = solvers.get(request.player);
   if (!solver && typeof request.code === "string") {
-    const output = jsc({
+    // The core module's default export (EJS 0.9.0).
+    const output = jsc.default({
       type: "player",
       player: request.code,
       requests: [],

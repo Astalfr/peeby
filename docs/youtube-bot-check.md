@@ -101,7 +101,8 @@ Values from yt-dlp 2026.10.26 (`_base.py`, `_video.py`):
    `INNERTUBE_CLIENT_VERSION`, `VISITOR_DATA`, `jsUrl` (the player JS; `PLAYER_JS_URL` is
    absent on this page), `encryptedHostFlags`, `LOGGED_IN`.
 2. The player JS, once per version: `signatureTimestamp` (five digits after
-   `signatureTimestamp:`), and the code the `n` solver needs.
+   `signatureTimestamp:`; eight since December 2026, `20795001`, sent whole as yt-dlp
+   2026.12.12 does), and the code the `n` solver needs.
 3. `POST /youtubei/v1/player`:
    - `context.client`: `clientName` `WEB_EMBEDDED_PLAYER`, the page's `clientVersion`
      (default `2.20260708.00.00`), the User-Agent, `hl`, `gl`, `visitorData`;
@@ -134,10 +135,12 @@ first time (the whole player, 1.6 MB), 150 ms from EJS's preprocessed player (2.
 which 64 ms is Deno's own start. A solver kept loaded should answer in milliseconds (not
 measured).
 
-EJS (`github.com/yt-dlp/ejs`, release 0.8.0): `yt.solver.lib.min.js` and
-`yt.solver.core.min.js`, SHA3-512 in yt-dlp's `jsc/_builtin/vendor/_info.py`. Input, as
-`ejs.py` builds it: the two scripts, then
-`jsc({type: "player", player: <code>, requests: [{type: "n", challenges: [...]}], output_preprocessed: true})`.
+EJS (`github.com/yt-dlp/ejs`, release 0.8.0 then 0.9.0 from 2026-12-14): `yt.solver.lib.min.js`
+and `yt.solver.core.min.js`, SHA3-512 in yt-dlp's `jsc/_builtin/vendor/_info.py`. Input, as
+`ejs.py` builds it: the lib, a `require` shim over its exports (0.9.0; the exports made global
+before), the core, then
+`jsc.default({type: "player", player: <code>, requests: [{type: "n", challenges: [...]}], output_preprocessed: true})`
+(`jsc(...)` before 0.9.0). 0.8.0 answers "no solutions" for December 2026's players.
 
 ### The ad wait, and `pyv`
 

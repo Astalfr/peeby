@@ -1,5 +1,5 @@
 //! The signed-in `WEB_EMBEDDED_PLAYER` client: what plays the videos YouTube's bot check refuses
-//! to VISIONOS (an anonymous visitor). Values from yt-dlp 2026.10.26 (`_base.py`, `_video.py`);
+//! to VISIONOS (an anonymous visitor). Values from yt-dlp 2026.12.12 (`_base.py`, `_video.py`);
 //! measurements in docs/youtube-bot-check.md.
 //!
 //! A play takes the embed page's ytcfg ([`EmbedConfig`]), the player JS's `signatureTimestamp`
@@ -57,8 +57,9 @@ pub fn parse_embed_config(html: &str) -> EmbedConfig {
   }
 }
 
-/// `signatureTimestamp` of a player JS: five digits after `signatureTimestamp:` or `sts:`
-/// (yt-dlp's `_extract_signature_timestamp`).
+/// `signatureTimestamp` of a player JS: five to eight digits after `signatureTimestamp:` or
+/// `sts:` (yt-dlp's `_extract_signature_timestamp` since 2026.12.12). Players of December 2026
+/// carry eight (`20795001`: the day, then a three-digit variant suffix), sent whole.
 pub fn signature_timestamp(code: &str) -> Option<u32> {
   ["signatureTimestamp", "sts"].iter().find_map(|key| {
     code.match_indices(key).find_map(|(at, _)| {
@@ -68,7 +69,9 @@ pub fn signature_timestamp(code: &str) -> Option<u32> {
         .chars()
         .take_while(char::is_ascii_digit)
         .collect();
-      (digits.len() == 5).then(|| digits.parse().ok())?
+      (5..=8)
+        .contains(&digits.len())
+        .then(|| digits.parse().ok())?
     })
   })
 }
@@ -178,18 +181,42 @@ pub fn direct_formats(player: &Value) -> Option<(Vec<DirectVideo>, DirectAudio)>
     }
   }
   videos.sort_by_key(|(height, _, _)| std::cmp::Reverse(*height));
-  let audio = formats
-    .iter()
-    .filter(|f| mime(f).starts_with("audio/"))
-    .filter(|f| f["audioTrack"].is_null() || f["audioTrack"]["audioIsDefault"] == true)
-    .max_by_key(|f| (mime(f).contains("opus"), f["bitrate"].as_u64().unwrap_or(0)))
-    .map(|f| DirectAudio {
-      codecs: codecs(f),
-      length: content_length(f),
-      url: f["url"].as_str().unwrap_or_default().to_owned(),
-    })?;
+  let audio = direct_audio(player)?;
   let videos: Vec<DirectVideo> = videos.into_iter().map(|(_, _, v)| v).collect();
   (!videos.is_empty()).then_some((videos, audio))
+}
+
+/// A player answer's direct audio format with a URL: a dubbed video's original track
+/// (`acont=original` in its URL's `xtags`), else the default one; Opus before AAC, the highest
+/// bitrate. `None` without one.
+pub fn direct_audio(player: &Value) -> Option<DirectAudio> {
+  let mime = |f: &Value| f["mimeType"].as_str().unwrap_or_default().to_owned();
+  let original =
+    |f: &Value| f["url"].as_str().and_then(crate::hls::audio_content) == Some("original");
+  player["streamingData"]["adaptiveFormats"]
+    .as_array()?
+    .iter()
+    .filter(|f| f["url"].is_string())
+    .filter(|f| mime(f).starts_with("audio/"))
+    .filter(|f| {
+      f["audioTrack"].is_null() || f["audioTrack"]["audioIsDefault"] == true || original(f)
+    })
+    .max_by_key(|f| {
+      (
+        original(f),
+        mime(f).contains("opus"),
+        f["bitrate"].as_u64().unwrap_or(0),
+      )
+    })
+    .map(|f| DirectAudio {
+      codecs: mime(f)
+        .split("codecs=\"")
+        .nth(1)
+        .map(|c| c.trim_end_matches('"').to_owned())
+        .unwrap_or_default(),
+      length: content_length(f),
+      url: f["url"].as_str().unwrap_or_default().to_owned(),
+    })
 }
 
 /// `contentLength` of a format (a string in the answer).
@@ -247,11 +274,17 @@ mod tests {
       Some(20767)
     );
     assert_eq!(signature_timestamp("x={sts: 20767}"), Some(20767));
-    // Not five digits: another field.
+    // Not five to eight digits: another field.
     assert_eq!(
       signature_timestamp("sts:123,signatureTimestamp:20767"),
       Some(20767)
     );
+    // December 2026's players: the day and a variant suffix, sent whole.
+    assert_eq!(
+      signature_timestamp("href:document.location.toString(),signatureTimestamp:20795001},h"),
+      Some(20795001)
+    );
+    assert_eq!(signature_timestamp("sts:123456789"), None);
     assert_eq!(signature_timestamp("nothing here"), None);
   }
 
@@ -284,6 +317,33 @@ mod tests {
       "renderer": { "instreamVideoAdRenderer": { "skipOffsetMilliseconds": 5000 } } } }] });
     assert_eq!(ad_wait(&mid), 0.);
     assert_eq!(ad_wait(&json!({})), 0.);
+  }
+
+  #[test]
+  fn direct_audio_is_the_original_track() {
+    let format = |itag: u32, mime: &str, bitrate: u64, acont: &str, default: bool| {
+      json!({
+        "itag": itag,
+        "url": format!("https://example.test/videoplayback?itag={itag}&xtags=acont%3D{acont}%3Alang%3Dxx"),
+        "mimeType": mime,
+        "bitrate": bitrate,
+        "contentLength": "1000",
+        "audioTrack": { "audioIsDefault": default },
+      })
+    };
+    let opus = "audio/webm; codecs=\"opus\"";
+    let player = json!({ "streamingData": { "adaptiveFormats": [
+      // A dub marked as the default, at a higher bitrate: still not the original.
+      format(251, opus, 140_000, "dubbed-auto", true),
+      format(251, opus, 130_000, "original", false),
+      format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 135_000, "original", false),
+      { "itag": 303, "url": "https://example.test/v", "mimeType": "video/webm; codecs=\"vp9\"" },
+    ]}});
+    let audio = direct_audio(&player).expect("an audio format");
+    assert_eq!(audio.codecs, "opus");
+    assert!(audio.url.contains("acont%3Doriginal"));
+    assert_eq!(audio.length, Some(1000));
+    assert!(direct_audio(&json!({})).is_none());
   }
 
   #[test]

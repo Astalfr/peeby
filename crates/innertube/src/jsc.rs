@@ -21,6 +21,18 @@ use crate::error::{Error, Result};
 
 /// Peeby's line protocol around EJS's `jsc`.
 const SERVER: &str = include_str!("jsc_server.js");
+/// Between EJS's lib and core, as yt-dlp writes it (`ejs.py`, `_construct_stdin`): since EJS
+/// 0.9.0 the core reaches the lib's exports through `require`.
+const LIB_GLUE: &str = r#"function require(name) {
+  const result = (lib?.lib ?? lib)[name];
+  if (!result) {
+    throw `Missing library: ${name}`;
+  }
+  return result;
+}
+if (typeof structuredClone !== "function") {
+  function structuredClone(x) { return JSON.parse(JSON.stringify(x)); }
+}"#;
 /// The first challenge of a player parses it (about 0.4 s); then a few milliseconds.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(15);
 /// `CREATE_NO_WINDOW`: no console window flashes when Deno starts.
@@ -69,8 +81,9 @@ impl Solver {
     };
     let lib = read("yt.solver.lib.min.js")?;
     let core = read("yt.solver.core.min.js")?;
-    // As yt-dlp's `_construct_stdin`: the lib's exports made global before the core runs.
-    let script = format!("{lib}\nObject.assign(globalThis, lib);\n{core}\n{SERVER}");
+    // As yt-dlp's `_construct_stdin`: the lib's exports reachable by the core, through `require`
+    // since EJS 0.9.0, as globals before.
+    let script = format!("{lib}\n{LIB_GLUE}\n{core}\n{SERVER}");
     let path = work_dir.join("peeby-jsc.js");
     let current = std::fs::read_to_string(&path).ok();
     if current.as_deref() != Some(script.as_str()) {

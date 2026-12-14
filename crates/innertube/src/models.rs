@@ -798,8 +798,13 @@ pub struct Watchtime {
 pub struct Stream {
   /// Video media playlist URL. Contains the user's IP: never log it.
   pub video_url: String,
-  /// Audio media playlist URL (YouTube's HLS variants are video only).
+  /// Audio media playlist URL (YouTube's HLS variants are video only), or the local URL of
+  /// [`Self::audio_proxy`]'s audio.
   pub audio_url: Option<String>,
+  /// Serves the direct audio format when the master's audio renditions are not served yet (a
+  /// recent video): every quality's audio points at it, so it must live as long as the
+  /// playback.
+  pub audio_proxy: Option<crate::DirectProxy>,
   /// `RESOLUTION` of the variant, e.g. `1920x1080`.
   pub resolution: String,
   /// `CODECS` of the variant.

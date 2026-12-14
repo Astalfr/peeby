@@ -37,6 +37,12 @@ impl Drop for Inner {
   }
 }
 
+impl PartialEq for DirectProxy {
+  fn eq(&self, other: &Self) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
+}
+
 impl std::fmt::Debug for DirectProxy {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     write!(f, "DirectProxy({} videos)", self.0.videos.len())

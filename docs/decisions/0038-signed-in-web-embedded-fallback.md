@@ -51,8 +51,15 @@ follows describes the VISIONOS-first order, which the setting keeps.
   (`deno run` on yt-dlp's two EJS scripts plus `jsc_server.js`, a JSON line per request and
   answer), started again if it dies or does not answer in 15 s. It keeps each player's function:
   the player's code is sent once per process. Deno ends with Peeby (its stdin closes).
-- The EJS scripts are pinned with SHA-256 in `scripts/fetch-tools.ps1` (0.8.0, the version
-  yt-dlp 2026.10.26 vendors, checked against its SHA3-512) and shipped in `tools\` beside Deno.
+- The EJS scripts are pinned with SHA-256 in `scripts/fetch-tools.ps1` (0.9.0, the version
+  yt-dlp 2026.12.12 vendors, checked against its SHA3-512) and shipped in `tools\` beside Deno.
+  Since 0.9.0 the core reaches the lib through a `require` shim and exports `jsc.default`
+  (yt-dlp's `ejs.py`); 0.8.0 found no `n` function in December 2026's players.
+- The player JS's `signatureTimestamp` has five to eight digits: December 2026's players carry
+  eight (`20795001`, a variant suffix after the five), sent whole.
+- Before the stream goes to mpv, the chosen variant's media playlists must answer 200: a recent
+  video's HLS can list playlists still answering 404 (seen: every H.264 variant). The error
+  sends the video on to VISIONOS, then yt-dlp.
 - Fixtures: `player_embedded.json` (with `pyv`) and `player_embedded_ads.json` (without, its ads
   trimmed to what the wait reads), redacted; `cargo run -p innertube --example embedded` checks
   the chain live.

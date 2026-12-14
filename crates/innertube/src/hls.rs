@@ -141,7 +141,7 @@ fn audio_rendition(master: &str, group: &str) -> Option<String> {
 
 /// `acont` of the `xtags` in a rendition's URI (`xtags%3Dacont%3Ddubbed:lang%3Dfr`): `original`,
 /// `dubbed`, `dubbed-auto`, `descriptive`…
-fn audio_content(uri: &str) -> Option<&str> {
+pub(crate) fn audio_content(uri: &str) -> Option<&str> {
   let start = uri
     .find("acont%3D")
     .map(|i| i + "acont%3D".len())

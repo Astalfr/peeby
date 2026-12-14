@@ -52,6 +52,17 @@ Status legend: ✅ done · 🚧 in progress · ⏳ not started
   ending with Peeby. **Not verified:** the storyboard and the quality menu on screen, captions, a seek
   far into a long video, age-restricted or non-embeddable videos (yt-dlp expected), the installer
   with the new files.
+- Fixed (2026-12-14): December 2026's players broke web_embedded for every video (an eight-digit
+  `signatureTimestamp`, then an `n` EJS 0.8.0 could not solve); yt-dlp 2026.12.12 and EJS 0.9.0
+  pinned, the solver's glue as yt-dlp's. A dubbed Short of the morning played without a sound: its
+  HLS audio renditions answered 404, which mpv ignores; VISIONOS and web_embedded now check the
+  chosen variant's playlists. VISIONOS then plays the answer's direct audio (the original track)
+  through a `DirectProxy`, at no wait; otherwise the video goes on to yt-dlp (ADR 0003, 0038).
+  2 tests. Checked: clippy, tests, `embedded` on that Short (its H.264 playlist 404, refused) and
+  an older video (stream, first segment 200), VISIONOS on the Short (stream in 0.7 s, the proxy's
+  audio 206) then `spike-yt-play` in raw mode on it (external Opus track, WASAPI started, playing
+  after 1.0 s), yt-dlp's choice for the Short (DASH, French original audio). **Not verified:** in
+  the app (signed in, web_embedded fails first: about 1.5 s more before VISIONOS).
 
 ## Volume boost
 

@@ -31,9 +31,9 @@ $ErrorActionPreference = 'Stop'
 
 $Pins = @(
   @{
-    Name    = 'yt-dlp 2026.10.26'
-    Url     = 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp.exe'
-    Sha256  = 'f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d'
+    Name    = 'yt-dlp 2026.12.12'
+    Url     = 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe'
+    Sha256  = '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6'
     Rename  = 'yt-dlp.exe'
   },
   @{
@@ -43,15 +43,15 @@ $Pins = @(
     Extract = '.'
   },
   @{
-    Name    = 'ejs 0.8.0 lib'
-    Url     = 'https://github.com/yt-dlp/ejs/releases/download/0.8.0/yt.solver.lib.min.js'
-    Sha256  = 'c55987fe697e5b9ee18830163f7af85327e9bb5c3e674b969d38c8d205eaa577'
+    Name    = 'ejs 0.9.0 lib'
+    Url     = 'https://github.com/yt-dlp/ejs/releases/download/0.9.0/yt.solver.lib.min.js'
+    Sha256  = 'e6fe4b2737342acc9d89fa5f92d396327f70e4eb440502559dd10698db4eeb92'
     Rename  = 'yt.solver.lib.min.js'
   },
   @{
-    Name    = 'ejs 0.8.0 core'
-    Url     = 'https://github.com/yt-dlp/ejs/releases/download/0.8.0/yt.solver.core.min.js'
-    Sha256  = '18da6ce0758b416e7ae645084f4f8801f9f9d59d6c477c05eaa0ff94ebd8cc00'
+    Name    = 'ejs 0.9.0 core'
+    Url     = 'https://github.com/yt-dlp/ejs/releases/download/0.9.0/yt.solver.core.min.js'
+    Sha256  = '0d53402acfb7633a0cef0f7721a4c6afcaf535e69b9929b3735cd91d86b4d304'
     Rename  = 'yt.solver.core.min.js'
   }
 )
