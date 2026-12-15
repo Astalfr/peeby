@@ -20,7 +20,8 @@ use std::rc::Rc;
 use gpui::{
   AnyElement, App, BorderStyle, Bounds, Corners, CursorStyle, Edges, Element, ElementId,
   GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
-  PaintQuad, Pixels, Point, SharedString, StyledText, TextLayout, Window, transparent_black,
+  MouseButton, MouseMoveEvent, PaintQuad, Pixels, Point, SharedString, StyledText, TextLayout,
+  Window, transparent_black,
 };
 use gpui_base::{TextSelection, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
 
@@ -49,6 +50,20 @@ pub fn copy(window: &mut Window, cx: &mut App) -> bool {
   }
   cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
   true
+}
+
+/// Ends a selection whose button is no longer held: `gpui-base` ends one only on the button's
+/// release, which the window does not always get. A press on the title bar starts a selection
+/// too, and Windows' move loop keeps its release; another window can also take the mouse in the
+/// middle of a drag. The pointer would then select what it passes over, with no button held.
+/// Call it from a paint callback of the window's root (a `canvas`), at every frame.
+pub fn listen(window: &mut Window) {
+  window.on_mouse_event(|event: &MouseMoveEvent, phase, window, cx| {
+    // On capture: before the selection follows this move.
+    if phase.capture() && event.pressed_button != Some(MouseButton::Left) {
+      TextSelection::end(window, cx);
+    }
+  });
 }
 
 /// Reading order of a document at `origin` (window coordinates): rows of pixels first, then

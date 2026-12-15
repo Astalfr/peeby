@@ -2257,11 +2257,15 @@ impl Render for Shell {
       .on_drop(|paths: &gpui::ExternalPaths, window, cx| drop::open(paths, window, cx))
       .bg(theme::chrome(cx))
       .text_color(theme::foreground())
-      // The wheel's notches eased (`ui::wheel`): first, so it sees them before the content.
+      // The wheel's notches eased (`ui::wheel`): first, so it sees them before the content. And
+      // a text selection whose button's release never came ends (`ui::selectable::listen`).
       .child(
         gpui::canvas(
           |_, _, _| {},
-          move |_, _, window, _| ui::wheel::listen(window, smooth),
+          move |_, _, window, _| {
+            ui::wheel::listen(window, smooth);
+            ui::selectable::listen(window);
+          },
         )
         .absolute()
         .inset_0(),
