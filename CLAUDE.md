@@ -238,6 +238,9 @@ the former Jellyfin-only peeby (`D:\DEV\peeby`, abandoned, ADR 0007); import not
   `start` near the window's end (`Live::length_now() − LIVE_DELAY`); 0 or a negative `start` stalls about 10 s on the
   audio rendition (ADR 0011). Each of a proxied live's DASH segments repeats its `moov`: FFmpeg's warning is expected.
 - Caption tracks: `baseUrl&fmt=vtt` works; machine translations (`&tlang=`) answer HTTP 429 for VISIONOS sessions.
+- What a page gives its player to keep (`on_click` of a teaser, a hotspot, an action; a source's `fallback`) holds the
+  player and the page weakly (`downgrade`): a strong `Entity` there is a cycle, and mpv plays on after the page is gone.
+  A page with a player calls `PlayerView::release` in its `on_release`. The settings' debug section lists the mpv alive.
 - Per-frame video images: each `RenderImage` is a new atlas entry, so release the previous one with `Window::drop_image`.
 - vendor/gpui-pre-windows is a patched copy (external D3D11 textures, see vendor/README.md). Never edit it without
   regenerating vendor/gpui-pre-windows.patch, and re-apply the patch whenever GPUI is bumped.

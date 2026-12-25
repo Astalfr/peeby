@@ -247,10 +247,11 @@ impl WatchView {
       let current = queue.read(cx).place();
       current.min(QUEUE_BEFORE).saturating_sub(1)
     });
-    // The page goes (replaced, back, closed): the last watch-time ping.
+    // The page goes (replaced, back, closed): the last watch-time ping, then its mpv.
     cx.on_release(|this: &mut Self, cx| {
       let player = this.player.clone();
       this.history.close(&player, cx);
+      player.update(cx, |player, cx| player.release(cx));
     })
     .detach();
     let history = Reporter::new(client.clone(), video_id.clone());
@@ -637,15 +638,18 @@ impl WatchView {
   }
 
   /// What a click on a card or an end screen's element does: as the same link in the
-  /// description.
+  /// description. The player keeps it: it holds the player weakly, or neither would ever go.
   fn on_pick(&self, target: LinkTarget) -> OnPick {
     let (video_id, nav, player, scroll) = (
       self.video_id.clone(),
       self.nav.clone(),
-      self.player.clone(),
+      self.player.downgrade(),
       self.scroll.clone(),
     );
     Rc::new(move |window, cx| {
+      let Some(player) = player.upgrade() else {
+        return;
+      };
       crate::comments::follow(
         target.clone(),
         &video_id,

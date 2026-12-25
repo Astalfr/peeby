@@ -112,8 +112,12 @@ impl PlayView {
     // Not through the window: the tab may move to another one (ADR 0028), the reports go on.
     let player_events = cx.subscribe(&player, Self::on_player_event);
     // Whatever takes the page away (back, the sidebar, signing out, the next episode), the
-    // server learns where playback stopped.
-    cx.on_release(|this, cx| this.finish(false, cx)).detach();
+    // server learns where playback stopped, then its mpv goes.
+    cx.on_release(|this, cx| {
+      this.finish(false, cx);
+      this.player.update(cx, |player, cx| player.release(cx));
+    })
+    .detach();
 
     let prepare = runtime::spawn(cx, prepare(client.clone(), item_id.clone()));
     let segments = runtime::spawn(cx, {

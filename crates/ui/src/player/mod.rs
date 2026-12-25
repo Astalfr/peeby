@@ -657,6 +657,8 @@ pub struct PlayerView {
   drops_pending: Option<(u64, f64)>,
   /// Warns of [`Self::drops_pending`] after [`DROPS_WINDOW`].
   drops_task: Option<Task<()>>,
+  /// Its page is gone ([`Self::release`]): nothing starts mpv again.
+  released: bool,
   _events: Option<Task<()>>,
 }
 
@@ -792,6 +794,7 @@ impl PlayerView {
       frames_dropped: 0,
       drops_pending: None,
       drops_task: None,
+      released: false,
       _events: None,
     }
   }
@@ -1382,14 +1385,24 @@ impl PlayerView {
     self.start_with(options, Instant::now(), cx);
   }
 
-  /// Its page closed (its tab gone): mpv goes now, even while something still holds this view
-  /// or its picture (a hidden window's last frame holds the page it showed, ADR 0028). Its
-  /// tasks stop, a start under way included; the view shows nothing more.
+  /// Its page is gone (back, replaced, its tab closed): mpv goes now, even while something
+  /// still holds this view or its picture (a hidden window's last frame holds the page it
+  /// showed, ADR 0028). Every page with a player calls it from its `on_release`. Its tasks
+  /// stop, a start under way included, and no later one starts mpv again (a stream resolved
+  /// after the page went); the view shows nothing more.
   pub fn release(&mut self, cx: &mut Context<Self>) {
+    self.released = true;
+    // The page's callbacks: one that holds this view would keep it alive.
+    self.teasers.clear();
+    self.hotspots.clear();
+    self.actions.clear();
+    self.corner_action = None;
+    self.catch_up = Default::default();
     // mpv's events, and its start when it is under way (the player it makes is dropped).
     self._events = None;
     for task in [
       &mut self.countdown_task,
+      &mut self.announce_task,
       &mut self.stats_task,
       &mut self.hold_task,
       &mut self.osd_task,
@@ -1821,6 +1834,10 @@ impl PlayerView {
 
   /// Starts mpv with prepared options (e.g. the yt-dlp fallback).
   pub fn start_with(&mut self, options: StartOptions, clicked: Instant, cx: &mut Context<Self>) {
+    if self.released {
+      tracing::debug!("player released with its page: not started");
+      return;
+    }
     let options = StartOptions {
       audio_device: options.audio_device.or_else(|| audio_output(cx)),
       ..options

@@ -34,7 +34,9 @@ moves a playing video to the mini-player (ADR 0008) instead of pausing it.
   settings show replaces the page under them; the settings stay on top.
 - Views kept: the pages behind the one shown keep their view (scroll, search, a paused player),
   up to 10 entries back; older ones keep only their route and title. The page left with "back"
-  drops its view, as a pop did: its player stops and reports. A sidebar page, the search or a
+  drops its view, as a pop did: its player stops and reports. Every page with a player calls
+  `PlayerView::release` from its `on_release` (since 2026-12-25): mpv goes with the page, even
+  if something still holds the player, and a stream resolved afterwards starts nothing. A sidebar page, the search or a
   page that plays drops the views of the pages with a player behind it (YouTube watch and Shorts,
   Twitch lives, VODs and clips), so a tab holds one player (since 2026-11-13: a video opened from
   another kept the first one loaded, paused); any page opened in Jellyfin drops a player behind

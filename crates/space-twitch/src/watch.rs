@@ -279,7 +279,7 @@ impl WatchView {
       }
     })
     .detach();
-    // The page goes: the VOD's last position.
+    // The page (or the multistream's tile) goes: the VOD's last position, then its mpv.
     cx.on_release(|this: &mut Self, cx| {
       let player = this.player.clone();
       if let Some(saver) = &mut this.saver {
@@ -288,6 +288,7 @@ impl WatchView {
       if let Some(saver) = &mut this.archive_saver {
         saver.save(&player, cx);
       }
+      player.update(cx, |player, cx| player.release(cx));
     })
     .detach();
     let mut view = Self {

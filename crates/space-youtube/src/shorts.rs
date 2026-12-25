@@ -135,10 +135,12 @@ impl ShortView {
         }
       }),
     ];
-    // The Short goes (the next one, another page, the tab closed): the last watch-time ping.
+    // The Short goes (the next one, another page, the tab closed): the last watch-time ping, then
+    // its mpv.
     cx.on_release(|this: &mut Self, cx| {
       let player = this.player.clone();
       this.history.close(&player, cx);
+      player.update(cx, |player, cx| player.release(cx));
     })
     .detach();
     let comments_scroll = ScrollHandle::new();
