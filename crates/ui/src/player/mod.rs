@@ -28,10 +28,10 @@ use std::time::{Duration, Instant};
 use gpui::prelude::*;
 use gpui::{
   Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent, Context, Corners, DispatchPhase,
-  Div, Entity, EventEmitter, FocusHandle, FontWeight, Global, ImageSource, KeyDownEvent,
-  KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point,
-  ScrollEvent, SharedString, Stateful, Task, WeakEntity, Window, WindowId, canvas, div,
-  ease_out_quint, img, linear_color_stop, linear_gradient, px, relative,
+  Div, Entity, EventEmitter, FocusHandle, FontWeight, Global, HitboxBehavior, ImageSource,
+  KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
+  Pixels, Point, ScrollEvent, SharedString, Stateful, Task, WeakEntity, Window, WindowId, canvas,
+  div, ease_out_quint, img, linear_color_stop, linear_gradient, px, relative,
 };
 use gpui_component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_component::tooltip::Tooltip;
@@ -4306,26 +4306,33 @@ impl Render for PlayerView {
       .rounded_bl(radii.bottom_left)
       .bg(gpui::black())
       .track_focus(&self.focus)
-      // Any press on the player (picture, controls) focuses it, before a control stops the
-      // press (else its keys, Escape out of fullscreen included, reach nobody once a click on
-      // the page has left it); the wheel over it is then the volume's.
-      .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
-        if !this.focus.contains_focused(window, cx) {
-          window.focus(&this.focus, cx);
-        }
-      }))
       .on_key_down(cx.listener(Self::on_key))
       .on_key_up(cx.listener(Self::on_key_up))
       .child({
         let (bounds, visible) = (self.bounds.clone(), self.visible.clone());
         let (mouse_hold, view) = (self.hold == Some(Hold::Mouse), cx.weak_entity());
-        let blur_outside = (self.layout == Layout::Embedded).then(|| self.focus.clone());
+        let focus = self.focus.clone();
+        let blur_outside = (self.layout == Layout::Embedded).then(|| focus.clone());
         canvas(
           move |b, window, _| {
             bounds.set(b);
             visible.set(b.intersect(&window.content_mask().bounds));
+            window.insert_hitbox(b, HitboxBehavior::Normal)
           },
-          move |b, _, window, _| {
+          move |b, hitbox, window, _| {
+            // Any press on the player (picture, controls) focuses it, before a control stops the
+            // press (else its keys, Escape out of fullscreen included, reach nobody once a click
+            // on the page has left it); the wheel over it is then the volume's. Tested as the
+            // wheel is: the bars block the mouse but not the wheel, so an element's own
+            // `capture_any_mouse_down`, which wants the hover, misses the presses on them.
+            window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
+              if phase == DispatchPhase::Capture
+                && hitbox.should_handle_scroll(window)
+                && !focus.contains_focused(window, cx)
+              {
+                window.focus(&focus, cx);
+              }
+            });
             // The release of a left button held on the picture, wherever it happens.
             if mouse_hold {
               listen_to_drag(&view, window, |_, _, _| {}, PlayerView::end_mouse_hold);
