@@ -8,7 +8,8 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, FontWeight, SharedString, Window, div};
 use jellyfin_api::models::{BaseItem, ImageType, ItemKind};
 use jellyfin_api::{Client, ImageOptions, ItemId};
-use ui::card::{Corner, Hover, MediaCard, TALL, WIDE};
+use ui::assets::Icon;
+use ui::card::{Corner, Hover, MediaCard, RowAction, TALL, WIDE, corner_button};
 use ui::picture::Picture;
 use ui::tf;
 
@@ -253,13 +254,15 @@ pub fn resumable(item: &BaseItem) -> bool {
 
 /// A card for `item`: a click opens `route` (its page, or playback with a play button on hover).
 /// `scope` tells apart cards of the same item on one page (two home rows). On an episode card
-/// that plays, the series name is a link of its own to the series page.
+/// that plays, the series name is a link of its own to the series page. `mark_watched` puts a check
+/// button on the picture, on hover.
 #[allow(clippy::too_many_arguments)] // One card needs all of these; a struct would only rename them.
 pub fn card(
   scope: &str,
   item: &BaseItem,
   shape: Shape,
   route: Route,
+  mark_watched: Option<RowAction>,
   nav: &Nav,
   client: &Client,
   window: &mut Window,
@@ -280,6 +283,7 @@ pub fn card(
   let (open, in_new_tab) = (nav.clone(), nav.clone());
   let label = SharedString::from(title.clone());
   let new_route = route.clone();
+  let button = mark_watched.map(|action| corner_button(&id, hover.t, Icon::Check, action));
   let mut card = MediaCard::new(id, hover, title, card_picture(client, item, shape, cx))
     .lines([line])
     .progress(progress(item))
@@ -289,6 +293,9 @@ pub fn card(
     .on_middle_click(move |_, cx| {
       in_new_tab.open_in_new_tab(new_route.clone(), Some(label.clone()), cx)
     });
+  if let Some(button) = button {
+    card = card.overlay(button);
+  }
   if let Some(series) = series_route {
     let (open, in_new_tab) = (nav.clone(), nav.clone());
     let label = item.series_name.clone().map(SharedString::from);

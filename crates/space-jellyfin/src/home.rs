@@ -1,6 +1,7 @@
 //! Home: a banner (what to resume or watch next), then "Reprendre", "À suivre" and the latest
 //! additions of each library.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::prelude::*;
@@ -9,13 +10,14 @@ use gpui::{
   ease_out_quint, linear_color_stop, linear_gradient, px,
 };
 use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::notification::Notification;
 use gpui_component::scroll::ScrollableElement;
 use gpui_component::skeleton::Skeleton;
-use gpui_component::{IconName, Sizable, h_flex, v_flex};
+use gpui_component::{IconName, Sizable, WindowExt, h_flex, v_flex};
 use jellyfin_api::models::{BaseItem, CollectionType, ItemKind};
-use jellyfin_api::{Client, Error, NextUpOptions};
+use jellyfin_api::{Client, Error, ItemId, NextUpOptions};
 use ui::assets::Icon;
-use ui::card::skeleton_poster;
+use ui::card::{RowAction, skeleton_poster};
 use ui::i18n::t;
 use ui::images::Images;
 use ui::picture::{Picture, image_fill, logo};
@@ -46,6 +48,8 @@ struct Row {
   items: Vec<BaseItem>,
   /// A click starts playback instead of opening the title's page.
   play: bool,
+  /// Its cards have a "Mark as watched" button, which takes them out of the row.
+  mark_watched: bool,
 }
 
 pub struct HomeView {
@@ -61,7 +65,11 @@ pub struct HomeView {
   /// The slide being faded out, under the current one.
   hero_previous: Option<usize>,
   hero_hovered: bool,
+  /// Items being marked as watched, until the server answers.
+  marking: HashSet<ItemId>,
   _rotation: Option<Task<()>>,
+  /// The load running. A new one replaces it, so that an older answer never comes last.
+  _load: Option<Task<()>>,
 }
 
 impl HomeView {
@@ -79,7 +87,9 @@ impl HomeView {
       hero_index: 0,
       hero_previous: None,
       hero_hovered: false,
+      marking: HashSet::new(),
       _rotation: None,
+      _load: None,
     };
     view.load(cx);
     view
@@ -111,7 +121,7 @@ impl HomeView {
       let client = client.clone();
       async move { client.user_views().await }
     });
-    cx.spawn(async move |this, cx| {
+    self._load = Some(cx.spawn(async move |this, cx| {
       let first = async {
         let resume = resume.await?;
         let next_up = next_up.await?;
@@ -161,6 +171,7 @@ impl HomeView {
           items: resume,
           // Playback resumes from the saved position.
           play: true,
+          mark_watched: true,
         });
       }
       if prefs.show_next_up {
@@ -169,6 +180,7 @@ impl HomeView {
           shape: Shape::Thumb,
           items: next_up,
           play: true,
+          mark_watched: false,
         });
       }
       for (library, fetch) in libraries.into_iter().zip(latest) {
@@ -183,6 +195,7 @@ impl HomeView {
             shape: Shape::LargePoster,
             items,
             play: false,
+            mark_watched: false,
           }),
           Some(Err(e)) => {
             this.update(cx, |this, cx| this.failed(&e, cx)).ok();
@@ -204,6 +217,50 @@ impl HomeView {
           this.hero = hero;
           this.rows = rows;
           this.start_rotation(cx);
+          cx.notify();
+        })
+        .ok();
+    }));
+  }
+
+  /// Marks an item of "Continue watching" as watched: its card leaves the row once the server
+  /// agrees, then the page loads again (the series' next episode comes in "Next up").
+  fn mark_watched(&mut self, item: ItemId, window: &mut Window, cx: &mut Context<Self>) {
+    if !self.marking.insert(item.clone()) {
+      return;
+    }
+    cx.notify();
+    let sent = runtime::spawn(cx, {
+      let (client, item) = (self.client.clone(), item.clone());
+      async move { client.mark_played(&item).await }
+    });
+    cx.spawn_in(window, async move |this, cx| {
+      let Some(result) = sent.await else {
+        return;
+      };
+      this
+        .update_in(cx, |this, window, cx| {
+          this.marking.remove(&item);
+          match result {
+            Ok(()) => {
+              for row in this.rows.iter_mut().filter(|r| r.mark_watched) {
+                row.items.retain(|i| i.id != item);
+              }
+              this.load(cx);
+            }
+            Err(e) => {
+              // An expired session shows the sign-in page, which says so.
+              if !matches!(e, Error::Status { status: 401, .. }) {
+                let reason = describe(&e);
+                let note = Notification::error(tf!(
+                  "Cannot mark it as watched. {reason}",
+                  "Impossible de le marquer comme vu. {reason}"
+                ));
+                window.push_notification(note, cx);
+              }
+              report(&this.nav, &e, cx);
+            }
+          }
           cx.notify();
         })
         .ok();
@@ -508,12 +565,25 @@ impl Render for HomeView {
           } else {
             route_for(item)
           };
+          let mark_watched = row.mark_watched.then(|| {
+            let (view, id) = (cx.weak_entity(), item.id.clone());
+            RowAction {
+              run: Box::new(move |window, cx| {
+                view
+                  .update(cx, |this, cx| this.mark_watched(id.clone(), window, cx))
+                  .ok();
+              }),
+              label: t("Mark as watched", "Marquer comme vu").into(),
+              busy: self.marking.contains(&item.id),
+            }
+          });
           let scope = format!("row{index}");
           card(
             &scope,
             item,
             row.shape,
             route,
+            mark_watched,
             &self.nav,
             &self.client,
             window,

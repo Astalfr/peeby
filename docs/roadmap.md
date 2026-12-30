@@ -78,6 +78,15 @@ Status legend: ✅ done · 🚧 in progress · ⏳ not started
   after 1.0 s), yt-dlp's choice for the Short (DASH, French original audio). **Not verified:** in
   the app (signed in, web_embedded fails first: about 1.5 s more before VISIONOS).
 
+## Jellyfin: mark as watched from Home
+
+- Done (2026-12-30, the user's request): a check button on the cards of "Continue watching", on
+  hover, marks the episode or movie as watched (`HomeView::mark_watched`,
+  `POST /UserPlayedItems`): its card leaves the row and the page loads again, so the next episode
+  comes in "Next up"; refused, a toast says why. The second click of a double click is ignored (the
+  next card is under the pointer by then). Checked: clippy, tests. **Not verified:** in the app (it
+  writes to the account).
+
 ## Volume boost
 
 - Changed (2026-12-30, the user's request): no "Boost" button any more, the volume always goes up to 200 %, and no video starts above 100 % ([playback-ux.md](player/playback-ux.md)). 1 test. Checked: clippy, tests. **Not verified:** in the app.

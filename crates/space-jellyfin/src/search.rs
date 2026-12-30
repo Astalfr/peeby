@@ -123,6 +123,7 @@ impl Render for SearchView {
             item,
             shape,
             route_for(item),
+            None,
             &self.nav,
             &self.client,
             window,

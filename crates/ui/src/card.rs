@@ -284,7 +284,7 @@ pub fn press_shade(radius: Pixels, press: f32) -> Option<gpui::Div> {
   })
 }
 
-/// An action of a row, such as removing it from its playlist: what it does, its tooltip, and
+/// An action of a row or a card, such as removing it from its playlist: what it does, its tooltip, and
 /// whether it is running (its button then shows a spinner).
 pub struct RowAction {
   /// Runs the action.
@@ -1214,6 +1214,51 @@ pub fn play_overlay(t: f32, size: f32, radius: Pixels) -> impl IntoElement {
         .shadow_lg()
         .child(gpui_component::Icon::new(Icon::Play).size(px(size * 0.45))),
     )
+}
+
+/// A round button over a picture's top right corner ([`MediaCard::overlay`]), faded in by `t` (the
+/// card's hover); a spinner while its action runs. `id` is the card's. Its clicks are its own, not
+/// the card's, and only the first of a double click counts: the action may take the card away, and
+/// the next one then slides under the pointer.
+pub fn corner_button(id: &str, t: f32, icon: Icon, action: RowAction) -> impl IntoElement + use<> {
+  let RowAction { run, label, busy } = action;
+  div()
+    .id(ElementId::Name(format!("{id}-corner").into()))
+    .absolute()
+    .top(px(8.))
+    .right(px(8.))
+    .size(px(32.))
+    .rounded_full()
+    .flex()
+    .items_center()
+    .justify_center()
+    // Kept in view while busy, even once the mouse has left the card.
+    .opacity(if busy { 1. } else { t })
+    .bg(gpui::black().opacity(0.75))
+    .text_color(gpui::white())
+    .when(!busy, |el| {
+      el.hover(|s| s.bg(theme::accent()).text_color(theme::on_accent()))
+        .active(|s| s.bg(theme::accent_active()))
+        .cursor_pointer()
+    })
+    // The card opens its item on click: keep this click from reaching it.
+    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    .on_click(move |event, window, cx| {
+      cx.stop_propagation();
+      if !busy && event.click_count() <= 1 {
+        run(window, cx);
+      }
+    })
+    .tooltip(move |window, cx| {
+      gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+    })
+    .child(if busy {
+      loader(18., gpui::white()).into_any_element()
+    } else {
+      gpui_component::Icon::new(icon)
+        .size(px(16.))
+        .into_any_element()
+    })
 }
 
 /// The "x" of a row, faded in by `t` (the row's hover); a spinner while it runs. Its clicks are

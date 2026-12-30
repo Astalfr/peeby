@@ -187,6 +187,7 @@ impl Render for LibraryView {
                   item,
                   shape,
                   route_for(item),
+                  None,
                   &this.nav,
                   &this.client,
                   window,
