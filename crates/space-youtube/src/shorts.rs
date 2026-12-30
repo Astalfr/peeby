@@ -157,7 +157,7 @@ impl ShortView {
     });
     // The comments button shows their count once the first page came.
     cx.observe(&comments, |_, _, cx| cx.notify()).detach();
-    let history = Reporter::new(client.clone(), video_id.clone());
+    let history = Reporter::for_short(client.clone(), video_id.clone());
     let view = Self {
       client,
       video_id,

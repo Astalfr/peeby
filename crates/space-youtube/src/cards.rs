@@ -14,11 +14,11 @@ use crate::{convert, history, save, seed};
 fn open_video(video: &VideoItem, nav: &Nav) -> impl Fn(&mut Window, &mut App) + use<> {
   let nav = nav.clone();
   let route = Route::Watch(video.id.clone());
-  let (id, resume) = (video.id.clone(), history::card_resume(video));
+  let (id, progress) = (video.id.clone(), video.progress);
   let video = video.clone();
   move |window, cx| {
-    // Where YouTube resumes it, as a click on youtube.com.
-    history::offer(&id, resume, cx);
+    // Where it resumes, as a click on youtube.com.
+    history::offer(&id, progress, cx);
     // What the page shows until YouTube answers.
     seed::offer(&video, cx);
     nav.open(route.clone(), window, cx);
@@ -30,10 +30,10 @@ fn open_video_in_new_tab(video: &VideoItem, nav: &Nav) -> impl Fn(&mut Window, &
   let nav = nav.clone();
   let route = Route::Watch(video.id.clone());
   let title = gpui::SharedString::from(video.title.clone());
-  let (id, resume) = (video.id.clone(), history::card_resume(video));
+  let (id, progress) = (video.id.clone(), video.progress);
   let video = video.clone();
   move |_, cx| {
-    history::offer(&id, resume, cx);
+    history::offer(&id, progress, cx);
     seed::offer(&video, cx);
     nav.open_in_new_tab(route.clone(), Some(title.clone()), cx);
   }
@@ -88,7 +88,7 @@ fn scrub(video: &VideoItem) -> Option<Scrub> {
 /// The card of `video` under `id` (which tells apart the same video in two lists): title,
 /// thumbnail, duration or live badge, members-only badge, channel (a link to its page) then
 /// views · date, and the stream prefetch on hover. Without `nav`, the channel is plain text.
-fn card(id: &str, hover: Hover, video: &VideoItem, nav: Option<&Nav>) -> MediaCard {
+fn card(id: &str, hover: Hover, video: &VideoItem, nav: Option<&Nav>, cx: &App) -> MediaCard {
   let video_id = video.id.clone();
   let pictures = std::rc::Rc::new(crate::prefetch::CardPictures {
     thumbnails: video.thumbnails.clone(),
@@ -120,7 +120,7 @@ fn card(id: &str, hover: Hover, video: &VideoItem, nav: Option<&Nav>) -> MediaCa
   .badge_left_icon(video.members_only.then_some(ui::assets::Icon::Star))
   .live(video.live)
   .scrub(scrub(video))
-  .progress(video.progress.map(|p| f32::from(p.percent) / 100.0))
+  .progress(history::progress(video, cx).map(|p| f32::from(p.percent) / 100.0))
   .on_hover(move |hovered, cx| crate::prefetch::hover(&video_id, &pictures, hovered, cx));
   match channel {
     Some((nav, route)) => {
@@ -150,7 +150,7 @@ pub fn video_card(
   let id = format!("card-{}", video.id);
   let hover = Hover::new(&id, window, cx);
   let t = hover.t;
-  card(&id, hover, video, Some(nav))
+  card(&id, hover, video, Some(nav), cx)
     .avatar(Some(convert::picture(&video.avatar)))
     .overlay(save::watch_later_button(&id, &video.id, t, cx))
     .trailing(save::menu_button(&id, &video.id, t, not_interested))
@@ -164,7 +164,7 @@ pub fn compact_card(video: &VideoItem, nav: &Nav, window: &mut Window, cx: &mut 
   let id = format!("related-{}", video.id);
   let hover = Hover::new(&id, window, cx);
   let t = hover.t;
-  card(&id, hover, video, Some(nav))
+  card(&id, hover, video, Some(nav), cx)
     .overlay(save::watch_later_button(&id, &video.id, t, cx))
     .on_click(open_video(video, nav))
     .on_middle_click(open_video_in_new_tab(video, nav))
@@ -184,7 +184,7 @@ pub fn video_row(
   let id = format!("row-{}", video.id);
   let hover = Hover::new(&id, window, cx);
   let t = hover.t;
-  card(&id, hover, video, Some(nav))
+  card(&id, hover, video, Some(nav), cx)
     .avatar(Some(convert::picture(&video.avatar)))
     .overlay(save::watch_later_button(&id, &video.id, t, cx))
     .trailing(save::menu_button(&id, &video.id, t, not_interested))
@@ -283,14 +283,9 @@ pub fn playlist_row(
   cx: &mut App,
 ) -> AnyElement {
   let hover = Hover::new(id, window, cx);
-  card(id, hover, video, None).on_click(on_click).numbered(
-    number,
-    thumb_width,
-    current,
-    on_remove,
-    window,
-    cx,
-  )
+  card(id, hover, video, None, cx)
+    .on_click(on_click)
+    .numbered(number, thumb_width, current, on_remove, window, cx)
 }
 
 /// The vertical card of a Short, `width` wide (9:16), its title and views under it: a click

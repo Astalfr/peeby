@@ -1,6 +1,6 @@
 # 0013: Watch progress kept on the user's account
 
-- Status: accepted
+- Status: accepted; YouTube's resume positions superseded by [0044](0044-local-youtube-resume-positions.md)
 - Date: 2026-11-02
 
 ## Context
@@ -63,6 +63,20 @@ Progress lives on the account, never in a local store:
   unless it was played in this session: YouTube gives no position for it outside a card.
 - Quitting the app can lose up to 30 s of position: the last ping goes when a page closes, and
   the app's exit may not close its pages first.
+- The WEB `player` request must carry the player JS's `signatureTimestamp`: without one, YouTube
+  answers `UNPLAYABLE` ("the page needs to be reloaded") and no stats URLs since 2026-12-27, and
+  nothing was reported until 2026-12-30. It comes from the player JS the home page names, fetched
+  once per version; when an answer has no stats URLs, the home page is read again and the request
+  sent once more if the player JS changed.
+- **YouTube no longer honours the resume position** (measured 2026-12-30, with the user's
+  agreement). The playback ping still puts the video at the top of the history, but the watchtime
+  pings, answered with a success, change nothing: 28 s of 430 s, 28 s of 635 s, 88 s of 213 s and
+  27 s of 16012 s all show a 10 % bar without `startTimeSeconds`. In the release logs, every long
+  enough video reported until 2026-12-26 kept its position to within 2 s, even after 4 s; none was
+  reported from 12-27 to 12-30, so the day it stopped is not known. Sending what the web player
+  adds (`rt`, `rti`, `rtn`, `lact`, `idpj`, `ldpj`, `vis`, `volume`, `fmt`…, `X-Goog-AuthUser`,
+  `X-Goog-Visitor-Id`) changed nothing. Other clients describe the same 10 % placeholder. The
+  cause is not known; an attestation (PO token) requirement is a guess.
 - One more request per YouTube video (the WEB `player`, about 0.2 s), off the path to the first
   frame.
 - Revisit if YouTube stops honouring the pings without a PoToken, or if `updateUserViewedVideo`

@@ -13,6 +13,7 @@ mod history;
 mod inbox;
 mod lives;
 mod playlists;
+mod positions;
 pub mod prefetch;
 mod queue;
 mod rating;
@@ -285,6 +286,7 @@ impl YouTubeSpace {
     if let Some(images) = cx.try_global::<Images>().cloned() {
       cx.observe(&images.0, |_, _, cx| cx.notify()).detach();
     }
+    history::init(cx);
     cx.set_global(save::Session(client.clone()));
     prefetch::forget_pages(cx);
     save::load_watch_later(cx);
@@ -545,10 +547,10 @@ impl YouTubeSpace {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    let Some((id, resume)) = queue
+    let Some((id, card)) = queue
       .read(cx)
       .current_video()
-      .map(|v| (v.id.clone(), history::card_resume(v)))
+      .map(|v| (v.id.clone(), v.progress))
     else {
       return;
     };
@@ -558,7 +560,7 @@ impl YouTubeSpace {
     let Some(t) = self.tabs.get(tab) else {
       return;
     };
-    history::offer(&id, resume, cx);
+    history::offer(&id, card, cx);
     // The watch page shown, or under the settings (the queue plays on in the mini-player).
     let replace = replace
       && t

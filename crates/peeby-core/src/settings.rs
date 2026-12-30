@@ -666,11 +666,13 @@ pub(crate) fn session_path() -> Option<PathBuf> {
   dirs::config_dir().map(|d| d.join(PROFILE).join("session.json"))
 }
 
-/// Writes next to `path` then renames, so a crash never leaves a truncated file.
-pub(crate) fn write_atomically(
-  path: &std::path::Path,
-  text: impl AsRef<[u8]>,
-) -> std::io::Result<()> {
+/// A space's own file beside the settings, e.g. `youtube-positions.json`.
+pub fn profile_file(name: &str) -> Option<PathBuf> {
+  dirs::config_dir().map(|d| d.join(PROFILE).join(name))
+}
+
+/// Writes next to `path` then renames, so a crash never leaves a truncated file. Blocking.
+pub fn write_atomically(path: &std::path::Path, text: impl AsRef<[u8]>) -> std::io::Result<()> {
   if let Some(dir) = path.parent() {
     std::fs::create_dir_all(dir)?;
   }

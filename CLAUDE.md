@@ -147,6 +147,8 @@ the former Jellyfin-only peeby (`D:\DEV\peeby`, abandoned, ADR 0007); import not
 - Grids and related videos use `lockupViewModel`: with two or more `metadataRows`, row 0 is the channel and the next
   ones views · date; a channel's own tab has a single row.
 - The WEB `clientVersion` is one constant (`WEB_CLIENT_VERSION`), refreshed at startup from the page's ytcfg.
+- A WEB `player` request needs the player JS's `signatureTimestamp` (`Client::web_player`): without it, `UNPLAYABLE` and no
+  stats URLs, so no watch history (ADR 0013).
 - VISIONOS needs a session `visitorData` (else `LOGIN_REQUIRED`); refresh it once and retry before failing.
 
 ## Spaces
@@ -171,8 +173,8 @@ the former Jellyfin-only peeby (`D:\DEV\peeby`, abandoned, ADR 0007); import not
   the page's video; another window closes with its tabs and stays hidden as a spare (ADR 0028:
   never destroy a window while Peeby runs, its pages may live on in another). Reading YouTube's inbox clears its unseen count on youtube.com: read it only when
   the count grows.
-- Watch progress lives on the account (ADR 0013): playing a YouTube video signed in writes its history and resume
-  position (stats pings), a Twitch VOD with the auth-token its `viewingHistory`, and so does watching a Twitch live
+- Watch progress lives on the account (ADR 0013): playing a YouTube video signed in writes its history
+  (stats pings; its resume positions are on this PC, `space_youtube::positions`, ADR 0044), a Twitch VOD with the auth-token its `viewingHistory`, and so does watching a Twitch live
   that has a recording, at its edge or back in it (the recording is a VOD, ADR 0026). Ask the user before a playback test.
 
 ## Twitch (docs/twitch-plan.md, ADR 0010)

@@ -241,6 +241,13 @@ async fn main() {
         .map(|c| format!("{} comments · total {:?}", c.comments.len(), c.count)),
     );
   }
+  if signed_in {
+    // Where the history's pings would go: none is sent.
+    check(
+      "tracking",
+      client.tracking(VIDEO).await.map(|_| "stats URLs".into()),
+    );
+  }
   check(
     "stream",
     client

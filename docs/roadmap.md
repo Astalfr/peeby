@@ -14,6 +14,20 @@ Status legend: ✅ done · 🚧 in progress · ⏳ not started
 | **5: distribution (1.0)** | 🚧 (done once v1.0.0 is published and installed) | CI, installer with libmpv, yt-dlp and Deno in `tools/` (Inno Setup, after Twitty's), releases from version tags, updates from GitHub Releases with the title bar's button ([ADR 0027](decisions/0027-installer-and-updates.md), [release.md](release.md)) | Downloadable build |
 
 
+## Watch history: the WEB player's signatureTimestamp
+
+- Resume positions kept on this PC (2026-12-30, [ADR 0044](decisions/0044-local-youtube-resume-positions.md)):
+  YouTube no longer keeps those Peeby reports (ADR 0013). 5 tests. Checked:
+  clippy, tests, the debug build signed out: killed 17 s into a video, started again, it resumed at
+  the last position written. **Not verified:** the cards' bar on screen, the write at quit, a video
+  continued on another device.
+- History fixed (2026-12-30): since 2026-12-27 YouTube answers a WEB `player` request without a
+  `signatureTimestamp` with `UNPLAYABLE` ("the page needs to be reloaded") and no stats URLs, so
+  no playback reached the account's history or resume positions. `Client::web_player` sends the
+  one of the home page's player JS, for the stats URLs and the members-only check
+  ([ADR 0013](decisions/0013-watch-progress-on-the-account.md)). 1 test. Checked: clippy, tests,
+  the stats URLs of 2 videos live, videos played in the debug build then found in the history.
+
 ## The YouTube player tried first
 
 - Done (2026-11-16, [ADR 0040](decisions/0040-youtube-player-setting.md)): "Player" / "Lecteur" in
@@ -66,6 +80,7 @@ Status legend: ✅ done · 🚧 in progress · ⏳ not started
 
 ## Volume boost
 
+- Changed (2026-12-30, the user's request): no "Boost" button any more, the volume always goes up to 200 %, and no video starts above 100 % ([playback-ux.md](player/playback-ux.md)). 1 test. Checked: clippy, tests. **Not verified:** in the app.
 - Done (2026-11-07): a "Boost" button after the volume slider (shown on hover) lets the player's volume go up to 200 % ([playback-ux.md](player/playback-ux.md)): mpv's `volume-max` is 200 (`player::VOLUME_MAX`), the track doubles, marks 100 % and draws the boost in the warning color; the keys and the wheel go up to it. Never remembered: each player starts without it, the kept volume is 100 % at most. Checked: build, clippy, tests. **Not verified:** in the app.
 
 ## BTTV emote modifiers
@@ -80,7 +95,6 @@ Status legend: ✅ done · 🚧 in progress · ⏳ not started
 
 - Done (2026-11-05, [ADR 0027](decisions/0027-installer-and-updates.md)): version 1.0.0. `installer/peeby.iss` (Inno Setup, per user, libmpv and the VC++ runtime beside the exe, yt-dlp and Deno in `tools\`, yt-dlp kept across updates, `CloseApplications=force`, the `Run` value and the toasts' registration removed on uninstall); `.github/workflows/ci.yml` (fmt, clippy, tests on every push; a `v*` tag builds the installer and publishes the release after checking it against `Cargo.toml`); `update` in the binary: an installed release build checks `releases/latest` 20 s after the start then every 4 hours, downloads a newer installer into `%LOCALAPPDATA%\peeby\updates`, checks GitHub's SHA-256 digest, and only then shows the green "Update" / "Mettre à jour" button in the title bar; a click writes the settings, starts the installer silently with `/relaunch=1` and quits. 12 tests (versions, digests, the installer's asset, the download decision, a real `releases/latest` answer as a fixture). Checked: clippy, tests. **Not verified:** the installer (Inno Setup is not on this machine: CI builds it), CI itself (it runs on the first push), and the update end to end (download, silent install, relaunch), which needs a second release (1.0.1).
 
-- Changed (2026-12-30, the user's request): no "Boost" button any more, the volume always goes up to 200 %, and no video starts above 100 % ([playback-ux.md](player/playback-ux.md)). 1 test. Checked: clippy, tests. **Not verified:** in the app.
 ## Encrypted cookie jar
 
 - Done (2026-11-04): the YouTube jar is encrypted with DPAPI for the Windows user in `cookies.dat`; the former plain `cookies.txt` is encrypted then deleted at the first start, yt-dlp gets a plain copy deleted at the next start and on sign-out, and `peeby --export-cookies` gives the examples a plain copy ([ADR 0022](decisions/0022-encrypted-cookie-jar.md)). Checked: DPAPI round trip (unit test), a plain jar given with `PEEBY_COOKIES` encrypted in place then exported unchanged. **Not verified:** the migration of the real `cookies.txt` and a rotation in the app (the next run of Peeby).

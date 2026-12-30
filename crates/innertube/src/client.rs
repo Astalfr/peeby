@@ -63,6 +63,9 @@ struct State {
   /// `LOGIN_REQUIRED` without one, and one tied to the signed-in session does not help.
   resolver_visitor: Option<String>,
   web_version: Option<String>,
+  /// Path of the WEB player's JS, from the home page: its `signatureTimestamp` goes with every
+  /// WEB `player` request ([`Client::web_player`]).
+  web_player_js: Option<String>,
   /// Original titles by video id; `None` when oEmbed has none (embedding disabled, private).
   titles: HashMap<String, Option<String>>,
   /// Player JS by path, with its `signatureTimestamp`: one per YouTube player version.
@@ -880,7 +883,8 @@ impl Client {
     }
   }
 
-  /// Reads the current WEB client version and a visitorData from the home page's ytcfg.
+  /// Reads the current WEB client version, the player JS's path and a visitorData from the home
+  /// page's ytcfg.
   /// Call it once in the background at startup.
   pub async fn refresh_client_version(&self) -> Result<()> {
     let mut request = self.http.get(ORIGIN);
@@ -900,9 +904,13 @@ impl Client {
       endpoint: "ytcfg",
       detail: "INNERTUBE_CLIENT_VERSION missing".into(),
     })?;
+    let player_js = embedded::parse_embed_config(&html).player_js;
     let mut state = self.state();
     tracing::debug!("WEB client version {version}");
     state.web_version = Some(version);
+    if player_js.is_some() {
+      state.web_player_js = player_js;
+    }
     if state.visitor_data.is_none() {
       state.visitor_data = ytcfg_string(&html, "VISITOR_DATA");
     }
@@ -914,18 +922,54 @@ impl Client {
   /// visitor's: they write no history. Signed in only.
   pub async fn tracking(&self, video_id: &str) -> Result<Tracking> {
     self.require_session()?;
-    let body = json!({ "videoId": video_id, "contentCheckOk": true, "racyCheckOk": true });
-    let player = self.web("player", body, true).await?;
+    if let Some(tracking) = self.try_tracking(video_id).await? {
+      return Ok(tracking);
+    }
+    // Peeby may run for days: a player JS YouTube has retired since is refused ("the page needs
+    // to be reloaded"). Asked again only with another one.
+    let refused = self.state().web_player_js.clone();
+    self.refresh_client_version().await?;
+    let retried = if self.state().web_player_js == refused {
+      None
+    } else {
+      self.try_tracking(video_id).await?
+    };
+    retried.ok_or(Error::Parse {
+      endpoint: "player",
+      detail: "no playbackTracking".into(),
+    })
+  }
+
+  async fn try_tracking(&self, video_id: &str) -> Result<Option<Tracking>> {
+    let player = self.web_player(video_id).await?;
     self.check_session(&player)?;
     let version = self
       .state()
       .web_version
       .clone()
       .unwrap_or_else(|| WEB_CLIENT_VERSION.to_owned());
-    parse_tracking(&player, &version).ok_or(Error::Parse {
-      endpoint: "player",
-      detail: "no playbackTracking".into(),
-    })
+    Ok(parse_tracking(&player, &version))
+  }
+
+  /// The WEB `player` answer of `video_id`, signed in when cookies are set. It carries the
+  /// player JS's `signatureTimestamp`: without one, YouTube answers `UNPLAYABLE` ("the page
+  /// needs to be reloaded") and no stats URLs since 2026-12-27.
+  async fn web_player(&self, video_id: &str) -> Result<Value> {
+    let known = self.state().web_player_js.clone();
+    let path = match known {
+      Some(path) => path,
+      None => {
+        self.refresh_client_version().await?;
+        self.state().web_player_js.clone().ok_or(Error::Parse {
+          endpoint: "ytcfg",
+          detail: "no player JS".into(),
+        })?
+      }
+    };
+    let (sts, _) = self.player_js(&path).await?;
+    self
+      .web("player", web_player_body(video_id, sts), true)
+      .await
   }
 
   /// Why VISIONOS refused `video_id`, when it is for the channel's members: `Err(MembersOnly)`
@@ -933,8 +977,7 @@ impl Client {
   /// video, `Ok(())` when it would play (the account is a member: yt-dlp, with the cookies, can
   /// play it) or is refused for another reason.
   pub async fn check_members_only(&self, video_id: &str) -> Result<()> {
-    let body = json!({ "videoId": video_id, "contentCheckOk": true, "racyCheckOk": true });
-    let player = self.web("player", body, true).await?;
+    let player = self.web_player(video_id).await?;
     self.check_session(&player)?;
     if parse_members_only(&player) {
       return Err(Error::MembersOnly {
@@ -1861,6 +1904,18 @@ pub fn hls_manifest_url(player: &Value) -> Result<&str> {
     })
 }
 
+/// The body of [`Client::web_player`], its context aside.
+fn web_player_body(video_id: &str, signature_timestamp: u32) -> Value {
+  json!({
+    "videoId": video_id,
+    "contentCheckOk": true,
+    "racyCheckOk": true,
+    "playbackContext": {
+      "contentPlaybackContext": { "signatureTimestamp": signature_timestamp },
+    },
+  })
+}
+
 /// `"KEY":"value"` in the ytcfg of a page.
 fn ytcfg_string(html: &str, key: &str) -> Option<String> {
   let pattern = format!("\"{key}\":\"");
@@ -1881,5 +1936,16 @@ mod tests {
       Some("2.20261029.11.00")
     );
     assert_eq!(ytcfg_string(html, "VISITOR_DATA"), None);
+  }
+
+  #[test]
+  fn web_player_carries_the_signature_timestamp() {
+    // Refused without it since 2026-12-27: no stats URLs, so no history nor resume position.
+    let body = web_player_body("HH6B2p4Om5Y", 20_802_001);
+    assert_eq!(body["videoId"], "HH6B2p4Om5Y");
+    assert_eq!(
+      body["playbackContext"]["contentPlaybackContext"]["signatureTimestamp"],
+      20_802_001
+    );
   }
 }

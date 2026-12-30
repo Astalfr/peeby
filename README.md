@@ -184,6 +184,7 @@ Contributor rules (code style, secrets, logging, the InnerTube and Twitch conven
 | What | Where |
 | --- | --- |
 | Settings | `%APPDATA%\peeby\settings.toml` |
+| Where YouTube videos resume | `%APPDATA%\peeby\youtube-positions.json` |
 | YouTube cookies (encrypted with DPAPI) | `%APPDATA%\peeby\cookies.dat` |
 | Jellyfin and Twitch tokens | Windows Credential Manager |
 | Image cache | `%LOCALAPPDATA%\peeby\images\` |
@@ -192,7 +193,7 @@ Contributor rules (code style, secrets, logging, the InnerTube and Twitch conven
 Cookies and tokens never go to logs, URLs or error messages. Stream URLs (which carry your IP)
 are logged at debug level only.
 
-> Playing a video while signed in writes to your accounts: YouTube history and resume positions,
+> Playing a video while signed in writes to your accounts: YouTube history,
 > Jellyfin play reports, Twitch VOD positions.
 
 ## Documentation

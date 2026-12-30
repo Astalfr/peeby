@@ -130,7 +130,7 @@ pub struct WatchView {
   chat: Option<(Entity<ChatPanel>, Task<()>)>,
   /// Where playback starts: where it stopped last time ([`history::start_at`]).
   start: Option<f64>,
-  /// Reports the playback to the account's history.
+  /// Reports the playback to the account's history, keeps its position.
   history: Reporter,
   _subscriptions: Vec<Subscription>,
 }
@@ -172,7 +172,7 @@ impl WatchView {
     let votes = cx
       .try_global::<VotesCache>()
       .and_then(|cache| cache.0.get(&video_id).copied());
-    let start = history::start_at(&video_id, cx);
+    let (start, card) = history::start_at(&video_id, cx);
     let mut subscriptions = vec![
       cx.subscribe(&player, |this, player, event: &PlayerEvent, cx| {
         this.history.on_event(event, &player, cx);
@@ -254,7 +254,7 @@ impl WatchView {
       player.update(cx, |player, cx| player.release(cx));
     })
     .detach();
-    let history = Reporter::new(client.clone(), video_id.clone());
+    let history = Reporter::new(client.clone(), video_id.clone(), card);
     let scroll = ScrollHandle::new();
     let comments = cx.new(|cx| {
       CommentSection::new(
@@ -517,8 +517,7 @@ impl WatchView {
     load_stream(&self.client, &self.video_id, self.start, &self.player, cx);
   }
 
-  /// Asks for the stats URLs (signed in), then pings every [`history::PING_EVERY`] while the
-  /// page lives.
+  /// Keeps the position and, signed in, pings every [`history::PING_EVERY`] while the page lives.
   fn report_history(&self, cx: &mut Context<Self>) {
     history::report(
       &self.history,
